@@ -8,6 +8,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+print("RONETWORK UPDATED MAIN.PY IS RUNNING!")
+
 TOKEN = os.getenv("DISCORD_TOKEN")
 GUILD_ID = os.getenv("DEV_GUILD_ID")
 
