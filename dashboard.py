@@ -20,10 +20,7 @@ app.secret_key = os.getenv("DASHBOARD_SECRET")
 CLIENT_ID = os.getenv("DISCORD_CLIENT_ID")
 CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET")
 BOT_TOKEN = os.getenv("DISCORD_TOKEN")
-REDIRECT_URI = os.getenv(
-    "DASHBOARD_REDIRECT_URI",
-    "http://127.0.0.1:5000/callback"
-)
+REDIRECT_URI = os.getenv("DASHBOARD_REDIRECT_URI", "").strip())
 
 API = "https://discord.com/api/v10"
 DB = "ronetwork.db"
