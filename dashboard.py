@@ -946,33 +946,41 @@ def home():
             PAGE, page="login", user=None, notice=notice
         )
 
-    try:
-        guilds = []
-        for guild in user_guilds():
-            if not can_manage(guild):
-                continue
-            guild["installed"] = bot_is_in_guild(guild["id"])
-            if guild["installed"]:
-                guild["features"] = feature_status(guild["id"])
-            guilds.append(guild)
-        # Servers that already have the bot come first.
-        guilds.sort(key=lambda g: (not g["installed"], g["name"].lower()))
-        return render_template_string(
-            PAGE,
-            page="servers",
-            user=session.get("user"),
-            guilds=guilds,
-            client_id=CLIENT_ID,
-            notice=notice
-        )
-        except requests.RequestException as error:
-        print(f"Dashboard Discord API error: {error}")
+    
+try:
+    guilds = []
+    for guild in user_guilds():
+        if not can_manage(guild):
+            continue
 
-        return (
-            "Discord is temporarily unavailable. "
-            "Your login is saved. Please refresh in a moment.",
-            503
-        )
+        guild["installed"] = bot_is_in_guild(guild["id"])
+
+        if guild["installed"]:
+            guild["features"] = feature_status(guild["id"])
+
+        guilds.append(guild)
+
+    # Servers that already have the bot come first.
+    guilds.sort(key=lambda g: (not g["installed"], g["name"].lower()))
+
+    return render_template_string(
+        PAGE,
+        page="servers",
+        user=session.get("user"),
+        guilds=guilds,
+        client_id=CLIENT_ID,
+        notice=notice
+    )
+
+except requests.RequestException as error:
+    print(f"Dashboard Discord API error: {error}")
+
+    return (
+        "Discord is temporarily unavailable. "
+        "Your login is saved. Please refresh in a moment.",
+        503
+    )
+
 
 
 @app.route("/login")
@@ -1391,11 +1399,9 @@ def logout():
 
 
 if __name__ == "__main__":
-    initialize_database()
-    init_db()
-    print("RoNetwork Dashboard: http://127.0.0.1:5000")
+    import os
     app.run(
-        host="127.0.0.1",
-        port=5000,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", 10000)),
         debug=False
     )
