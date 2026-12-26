@@ -77,7 +77,7 @@ bot = RoNetworkBot()
 @bot.event
 async def on_ready():
     print("================================")
-    print("       RONETWORK ONLINE")
+    print("RONETWORK ONLINE")
     print("================================")
     print(f"Logged in as: {bot.user}")
     print(f"Bot ID: {bot.user.id}")
@@ -264,4 +264,3 @@ async def on_app_command_error(
 
 
 bot.run(TOKEN)
-```
