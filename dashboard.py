@@ -20,7 +20,7 @@ app.secret_key = os.getenv("DASHBOARD_SECRET")
 CLIENT_ID = os.getenv("DISCORD_CLIENT_ID")
 CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET")
 BOT_TOKEN = os.getenv("DISCORD_TOKEN")
-REDIRECT_URI = os.getenv("DASHBOARD_REDIRECT_URI", "").strip())
+REDIRECT_URI = os.getenv("DASHBOARD_REDIRECT_URI", "").strip()
 
 API = "https://discord.com/api/v10"
 DB = "ronetwork.db"
@@ -138,12 +138,29 @@ def can_manage(guild):
 
 
 def bot_is_in_guild(guild_id):
+    """Check whether RoNetwork can access the Discord server."""
     try:
-        discord_get(f"/guilds/{guild_id}", "Bot " + BOT_TOKEN)
-        return True
-    except requests.RequestException:
+        response = requests.get(
+            f"{API}/guilds/{guild_id}",
+            headers={"Authorization": "Bot " + BOT_TOKEN},
+            timeout=15
+        )
+
+        if response.status_code == 200:
+            return True
+
+        if response.status_code in (403, 404):
+            return False
+
+        response.raise_for_status()
         return False
 
+    except requests.RequestException as error:
+        print(
+            f"Discord membership check failed for "
+            f"guild {guild_id}: {error}"
+        )
+        raise
 
 def authorized_guild(guild_id):
     for guild in user_guilds():
@@ -948,9 +965,14 @@ def home():
             client_id=CLIENT_ID,
             notice=notice
         )
-    except requests.RequestException:
-        session.clear()
-        return redirect(url_for("home"))
+        except requests.RequestException as error:
+        print(f"Dashboard Discord API error: {error}")
+
+        return (
+            "Discord is temporarily unavailable. "
+            "Your login is saved. Please refresh in a moment.",
+            503
+        )
 
 
 @app.route("/login")

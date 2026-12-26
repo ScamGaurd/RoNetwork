@@ -1,11 +1,14 @@
-```python
+python
 import os
-import discord
+import traceback
+from typing import Optional
 
+import discord
 from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
 
+# Load environment variables
 load_dotenv()
 
 print("RONETWORK UPDATED MAIN.PY IS RUNNING!")
@@ -16,6 +19,7 @@ GUILD_ID = os.getenv("DEV_GUILD_ID")
 if not TOKEN:
     raise RuntimeError("DISCORD_TOKEN is missing from .env!")
 
+# Discord intents
 intents = discord.Intents.default()
 intents.members = True
 intents.message_content = True
@@ -30,6 +34,11 @@ class RoNetworkBot(commands.Bot):
         )
 
     async def setup_hook(self):
+
+        print("================================")
+        print("LOADING RONETWORK EXTENSIONS")
+        print("================================")
+
         extensions = [
             "commands.welcome",
             "commands.tickets",
@@ -37,55 +46,76 @@ class RoNetworkBot(commands.Bot):
             "commands.automod",
         ]
 
-        print("Loading RoNetwork extensions...")
-
+        # Load all extensions
         for extension in extensions:
             try:
                 await self.load_extension(extension)
                 print(f"SUCCESS: {extension} loaded!")
-            except Exception as error:
-                print(f"FAILED: {extension}")
-                print(f"Error: {error}")
 
-        print("All extension loading attempts finished.")
+            except Exception:
+                print(f"FAILED TO LOAD: {extension}")
+                traceback.print_exc()
 
+        print("================================")
+        print("EXTENSION LOADING FINISHED")
+        print("================================")
+
+        # Sync slash commands
         try:
             if GUILD_ID:
                 guild = discord.Object(id=int(GUILD_ID))
 
-                # Copy global commands into the test server
-                bot.tree.copy_global_to(guild=guild)
+                self.tree.copy_global_to(guild=guild)
 
-                synced = await bot.tree.sync(guild=guild)
+                synced = await self.tree.sync(guild=guild)
 
-                print(f"Synced {len(synced)} commands to test server:")
+                print(f"Successfully synced {len(synced)} commands to test server.")
+
             else:
-                synced = await bot.tree.sync()
+                synced = await self.tree.sync()
 
-                print(f"Synced {len(synced)} global commands:")
+                print(f"Successfully synced {len(synced)} global commands.")
+
+            print("REGISTERED COMMANDS:")
 
             for command in synced:
-                print(f" - /{command.name}")
+                print(f"/{command.name}")
 
-        except Exception as error:
-            print(f"COMMAND SYNC ERROR: {error}")
+        except Exception:
+            print("SLASH COMMAND SYNC FAILED:")
+            traceback.print_exc()
 
 
 bot = RoNetworkBot()
 
 
+# ======================================
+# BOT READY
+# ======================================
+
 @bot.event
 async def on_ready():
     print("================================")
-    print("RONETWORK ONLINE")
+    print("       RONETWORK ONLINE")
     print("================================")
     print(f"Logged in as: {bot.user}")
     print(f"Bot ID: {bot.user.id}")
-    print(f"Loaded commands: {[cmd.name for cmd in bot.tree.get_commands()]}")
+    print("Loaded commands:")
+
+    for command in bot.tree.get_commands():
+        print(f"/{command.name}")
 
 
-@bot.tree.command(name="ping", description="Check if RoNetwork is online")
+# ======================================
+# PING
+# ======================================
+
+@bot.tree.command(
+    name="ping",
+    description="Check if RoNetwork is online"
+)
 async def ping(interaction: discord.Interaction):
+
     latency = round(bot.latency * 1000)
 
     await interaction.response.send_message(
@@ -93,8 +123,16 @@ async def ping(interaction: discord.Interaction):
     )
 
 
-@bot.tree.command(name="serverinfo", description="View server information")
+# ======================================
+# SERVER INFO
+# ======================================
+
+@bot.tree.command(
+    name="serverinfo",
+    description="View server information"
+)
 async def serverinfo(interaction: discord.Interaction):
+
     guild = interaction.guild
 
     if guild is None:
@@ -119,12 +157,20 @@ async def serverinfo(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 
-@bot.tree.command(name="userinfo", description="View a member's information")
+# ======================================
+# USER INFO
+# ======================================
+
+@bot.tree.command(
+    name="userinfo",
+    description="View a member's information"
+)
 @app_commands.describe(member="The member you want to inspect")
 async def userinfo(
     interaction: discord.Interaction,
-    member: discord.Member = None
+    member: Optional[discord.Member] = None
 ):
+
     member = member or interaction.user
 
     embed = discord.Embed(
@@ -140,7 +186,14 @@ async def userinfo(
     await interaction.response.send_message(embed=embed)
 
 
-@bot.tree.command(name="kick", description="Kick a member")
+# ======================================
+# KICK
+# ======================================
+
+@bot.tree.command(
+    name="kick",
+    description="Kick a member"
+)
 @app_commands.checks.has_permissions(kick_members=True)
 @app_commands.describe(
     member="Member to kick",
@@ -151,6 +204,7 @@ async def kick(
     member: discord.Member,
     reason: str = "No reason provided"
 ):
+
     if member.top_role >= interaction.user.top_role:
         await interaction.response.send_message(
             "You cannot kick someone with an equal or higher role.",
@@ -165,7 +219,14 @@ async def kick(
     )
 
 
-@bot.tree.command(name="ban", description="Ban a member")
+# ======================================
+# BAN
+# ======================================
+
+@bot.tree.command(
+    name="ban",
+    description="Ban a member"
+)
 @app_commands.checks.has_permissions(ban_members=True)
 @app_commands.describe(
     member="Member to ban",
@@ -176,6 +237,7 @@ async def ban(
     member: discord.Member,
     reason: str = "No reason provided"
 ):
+
     if member.top_role >= interaction.user.top_role:
         await interaction.response.send_message(
             "You cannot ban someone with an equal or higher role.",
@@ -190,7 +252,14 @@ async def ban(
     )
 
 
-@bot.tree.command(name="timeout", description="Timeout a member")
+# ======================================
+# TIMEOUT
+# ======================================
+
+@bot.tree.command(
+    name="timeout",
+    description="Timeout a member"
+)
 @app_commands.checks.has_permissions(moderate_members=True)
 @app_commands.describe(
     member="Member to timeout",
@@ -203,6 +272,7 @@ async def timeout(
     minutes: app_commands.Range[int, 1, 40320],
     reason: str = "No reason provided"
 ):
+
     if member.top_role >= interaction.user.top_role:
         await interaction.response.send_message(
             "You cannot timeout someone with an equal or higher role.",
@@ -222,13 +292,21 @@ async def timeout(
     )
 
 
-@bot.tree.command(name="clear", description="Delete messages")
+# ======================================
+# CLEAR MESSAGES
+# ======================================
+
+@bot.tree.command(
+    name="clear",
+    description="Delete messages"
+)
 @app_commands.checks.has_permissions(manage_messages=True)
 @app_commands.describe(amount="Number of messages to delete")
 async def clear(
     interaction: discord.Interaction,
     amount: app_commands.Range[int, 1, 100]
 ):
+
     await interaction.response.defer(ephemeral=True)
 
     deleted = await interaction.channel.purge(limit=amount)
@@ -239,11 +317,16 @@ async def clear(
     )
 
 
+# ======================================
+# COMMAND ERROR HANDLER
+# ======================================
+
 @bot.tree.error
 async def on_app_command_error(
     interaction: discord.Interaction,
     error: app_commands.AppCommandError
 ):
+
     if isinstance(error, app_commands.MissingPermissions):
         message = "❌ You don't have permission to use this command."
 
@@ -251,16 +334,27 @@ async def on_app_command_error(
         message = "❌ RoNetwork is missing a required permission."
 
     else:
-        print(f"Command error: {error}")
+        print(f"COMMAND ERROR: {error}")
+        traceback.print_exception(type(error), error, error.__traceback__)
+
         message = "❌ Something went wrong while running this command."
 
     if interaction.response.is_done():
-        await interaction.followup.send(message, ephemeral=True)
+        await interaction.followup.send(
+            message,
+            ephemeral=True
+        )
     else:
         await interaction.response.send_message(
             message,
             ephemeral=True
         )
 
+
+# ======================================
+# START BOT
+# ======================================
+
+print("Starting RoNetwork...")
 
 bot.run(TOKEN)

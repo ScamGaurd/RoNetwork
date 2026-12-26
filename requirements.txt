@@ -1,4 +1,4 @@
-
+python
 discord.py
 python-dotenv
 flask
