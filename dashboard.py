@@ -947,40 +947,48 @@ def home():
         )
 
     
-try:
-    guilds = []
-    for guild in user_guilds():
-        if not can_manage(guild):
-            continue
+@app.route("/")
+def home():
+    notice = session.pop("notice", None)
 
-        guild["installed"] = bot_is_in_guild(guild["id"])
+    if "access_token" not in session:
+        return render_template_string(
+            PAGE, page="login", user=None, notice=notice
+        )
 
-        if guild["installed"]:
-            guild["features"] = feature_status(guild["id"])
+    try:
+        guilds = []
+        for guild in user_guilds():
+            if not can_manage(guild):
+                continue
 
-        guilds.append(guild)
+            guild["installed"] = bot_is_in_guild(guild["id"])
 
-    # Servers that already have the bot come first.
-    guilds.sort(key=lambda g: (not g["installed"], g["name"].lower()))
+            if guild["installed"]:
+                guild["features"] = feature_status(guild["id"])
 
-    return render_template_string(
-        PAGE,
-        page="servers",
-        user=session.get("user"),
-        guilds=guilds,
-        client_id=CLIENT_ID,
-        notice=notice
-    )
+            guilds.append(guild)
 
-except requests.RequestException as error:
-    print(f"Dashboard Discord API error: {error}")
+        # Servers that already have the bot come first.
+        guilds.sort(key=lambda g: (not g["installed"], g["name"].lower()))
 
-    return (
-        "Discord is temporarily unavailable. "
-        "Your login is saved. Please refresh in a moment.",
-        503
-    )
+        return render_template_string(
+            PAGE,
+            page="servers",
+            user=session.get("user"),
+            guilds=guilds,
+            client_id=CLIENT_ID,
+            notice=notice
+        )
 
+    except requests.RequestException as error:
+        print(f"Dashboard Discord API error: {error}")
+
+        return (
+            "Discord is temporarily unavailable. "
+            "Your login is saved. Please refresh in a moment.",
+            503
+        )
 
 
 @app.route("/login")
