@@ -946,16 +946,6 @@ def home():
             PAGE, page="login", user=None, notice=notice
         )
 
-    
-@app.route("/")
-def home():
-    notice = session.pop("notice", None)
-
-    if "access_token" not in session:
-        return render_template_string(
-            PAGE, page="login", user=None, notice=notice
-        )
-
     try:
         guilds = []
         for guild in user_guilds():
