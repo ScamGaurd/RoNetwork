@@ -1,0 +1,17 @@
+{% extends 'legal_base.html' %}
+{% block title %}Terms of Service{% endblock %}
+{% block content %}
+<h1>Terms of Service</h1>
+<p>Last updated {{ policy_date }}.</p>
+<p>These terms cover use of the Asyrthic+ Discord bot and dashboard. By using the service, you agree to follow these terms and Discord's applicable rules.</p>
+<h2>Using Asyrthic+</h2>
+<p>Only configure features for servers you are authorized to manage. Follow <a href="https://discord.com/terms">Discord's Terms of Service</a> and <a href="https://discord.com/guidelines">Community Guidelines</a>. Do not attempt unauthorized access, disrupt the service or use it to violate others' rights.</p>
+<h2>Server features</h2>
+<p>Server administrators choose how welcome messages, tickets, leveling and moderation are configured. They are responsible for selecting appropriate channels and permissions and communicating relevant server rules to members.</p>
+<h2>Premium subscriptions</h2>
+<p>When available, a Premium subscription applies to the selected server. Discord displays the final price and billing terms at checkout and handles subscription management. Subscriptions renew until canceled according to the checkout terms. For cancellation or refund questions, review the terms shown by Discord and its support guidance.</p>
+<h2>Availability and changes</h2>
+<p>Features may change or be unavailable during maintenance or Discord outages. Updated terms will be posted here with a revised date. Material changes to paid features will be communicated as required by applicable rules.</p>
+<h2>Privacy and contact</h2>
+<p>Read the <a href="{{ url_for('privacy_policy') }}">Privacy Policy</a> for information about data use. {% if contact %}For questions, email <a href="mailto:{{ contact }}">{{ contact }}</a>.{% endif %}</p>
+{% endblock %}

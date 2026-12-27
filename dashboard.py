@@ -1,4 +1,5 @@
 import os
+import re
 import sqlite3
 import secrets
 import hmac
@@ -7,7 +8,7 @@ import requests
 from urllib.parse import urlencode
 from flask import (
     Flask, redirect, request, session,
-    render_template_string, url_for, abort
+    render_template, render_template_string, url_for, abort
 )
 from dotenv import load_dotenv
 from commands.automod import init_db, load_settings, save_settings
@@ -138,7 +139,7 @@ def can_manage(guild):
 
 
 def bot_is_in_guild(guild_id):
-    """Check whether RoNetwork can access the Discord server."""
+    """Check whether Asyrthic+ can access the Discord server."""
     try:
         response = requests.get(
             f"{API}/guilds/{guild_id}",
@@ -211,13 +212,13 @@ def publish_ticket_panel(guild_id, panel_channel_id, old_message_id=None):
     """Create or update the dropdown panel using the bot's Discord API token."""
     payload = {
         "embeds": [{
-            "title": "🎫 RoNetwork Support",
+            "title": "🎫 Asyrthic+ Support",
             "description": (
                 "Need help? Select a category below to open a private support "
                 "ticket. Our support team will assist you as soon as possible."
             ),
             "color": 5793266,
-            "footer": {"text": "Powered by RoNetwork"}
+            "footer": {"text": "Powered by Asyrthic+"}
         }],
         "components": [{
             "type": 1,
@@ -287,7 +288,7 @@ PAGE = """
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>RoNetwork Dashboard</title>
+    <title>Asyrthic+ Dashboard</title>
     {% if bot_logo %}<link rel="icon" type="image/png" href="{{ bot_logo }}">{% endif %}
     <style>
         * { box-sizing: border-box; }
@@ -479,7 +480,7 @@ PAGE = """
 </head>
 <body>
 <header>
-    <strong class="brand">{% if bot_logo %}<img src="{{ bot_logo }}" alt="">{% endif %}RoNetwork</strong>
+    <strong class="brand">{% if bot_logo %}<img src="{{ bot_logo }}" alt="">{% endif %}Asyrthic+</strong>
     <div class="header-links">
         <a href="{{ url_for('pricing') }}">Pricing</a>
         {% if user %}<span>{{ user.username }}</span>{% endif %}
@@ -495,23 +496,23 @@ PAGE = """
     <div class="hero">
         <section>
             <h1>Run your Discord server from one place</h1>
-            <p>Connect your Discord account, pick a server and set up RoNetwork in a few clicks.</p>
+            <p>Connect your Discord account, pick a server and set up Asyrthic+ in a few clicks.</p>
             <a class="discord" href="{{ url_for('login') }}">Login with Discord</a>
-            <p class="muted">You sign in on Discord's own page, so RoNetwork never sees your password.
+            <p class="muted">You sign in on Discord's own page, so Asyrthic+ never sees your password.
                 It asks to see your profile and server list.</p>
         </section>
-        <section class="chat" aria-label="Example of RoNetwork in a chat">
+        <section class="chat" aria-label="Example of Asyrthic+ in a chat">
             <div class="muted"># general (example)</div>
-            <div class="msg"><b>RoNetwork</b>Welcome @Alex to your server! 👋</div>
+            <div class="msg"><b>Asyrthic+</b>Welcome @Alex to your server! 👋</div>
             <div class="msg"><b>Sam</b><s>free stuff at bad-site.example</s></div>
-            <div class="msg"><b>RoNetwork</b>🛡️ Blocked link removed and logged.</div>
-            <div class="msg"><b>RoNetwork</b>⭐ Alex reached level 5!</div>
+            <div class="msg"><b>Asyrthic+</b>🛡️ Blocked link removed and logged.</div>
+            <div class="msg"><b>Asyrthic+</b>⭐ Alex reached level 5!</div>
         </section>
     </div>
 
 {% elif page == "pricing" %}
     <section class="card pricing-card">
-        <p class="muted">RoNetwork plans</p>
+        <p class="muted">Asyrthic+ plans</p>
         <h1>Server pricing</h1>
         <p>Choose the plan that fits your Discord server.</p>
         <div class="pricing-grid">
@@ -523,7 +524,7 @@ PAGE = """
             </article>
             <article class="card premium-card">
                 <p class="muted">Server subscription</p>
-                <h2>RoNetwork Premium</h2>
+                <h2>Asyrthic+ Premium</h2>
                 <p class="price">$3 <small>USD / month per server</small></p>
                 <ul><li>Unlock the /embed command for your server</li><li>Post custom titles, messages and colors</li><li>Manage access with Discord permissions</li></ul>
                 {% if premium_store_url %}
@@ -542,7 +543,7 @@ PAGE = """
         {% if bot_logo %}<img src="{{ bot_logo }}" alt="">{% endif %}
         <div>
             <h1>Hi {{ user.global_name or user.username }}, pick a server</h1>
-            <p>RoNetwork is in {{ guilds|selectattr('installed')|list|length }} of the {{ guilds|length }} servers you manage.</p>
+            <p>Asyrthic+ is in {{ guilds|selectattr('installed')|list|length }} of the {{ guilds|length }} servers you manage.</p>
         </div>
     </div>
     <div class="toolbar">
@@ -571,9 +572,9 @@ PAGE = """
                     </div>
                     <a href="{{ url_for('guild_dashboard', guild_id=guild.id) }}">Manage server</a>
                 {% else %}
-                    <p class="muted">Add RoNetwork to start setting up this server.</p>
+                    <p class="muted">Add Asyrthic+ to start setting up this server.</p>
                     <a class="secondary" target="_blank" rel="noopener"
-                       href="https://discord.com/oauth2/authorize?client_id={{ client_id }}&scope=bot%20applications.commands&permissions=268561424&guild_id={{ guild.id }}&disable_guild_select=true">Add RoNetwork</a>
+                       href="https://discord.com/oauth2/authorize?client_id={{ client_id }}&scope=bot%20applications.commands&permissions=268561424&guild_id={{ guild.id }}&disable_guild_select=true">Add Asyrthic+</a>
                 {% endif %}
             </div>
         </section>
@@ -965,6 +966,10 @@ PAGE = """
         setTimeout(() => ripple.remove(), 600);
     });
 </script>
+<footer style="max-width: 1200px; margin: 24px auto; padding: 16px; display: flex; gap: 18px;">
+    <a href="{{ url_for('privacy_policy') }}">Privacy Policy</a>
+    <a href="{{ url_for('terms_of_service') }}">Terms of Service</a>
+</footer>
 </body>
 </html>
 """
@@ -1007,6 +1012,22 @@ def inject_bot_logo():
         except (requests.RequestException, KeyError):
             return {"bot_logo": None}
     return {"bot_logo": bot_logo_cache["url"]}
+
+
+def privacy_contact():
+    value = (os.getenv("RONETWORK_PRIVACY_CONTACT") or "Asyrthicsupport@gmail.com").strip()
+    pattern = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+    return value if re.fullmatch(pattern, value) else None
+
+
+@app.get("/privacy")
+def privacy_policy():
+    return render_template("privacy.html", contact=privacy_contact(), policy_date="December 27, 2026")
+
+
+@app.get("/terms")
+def terms_of_service():
+    return render_template("terms.html", contact=privacy_contact(), policy_date="December 27, 2026")
 
 
 @app.get("/pricing")
