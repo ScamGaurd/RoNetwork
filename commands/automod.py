@@ -1,4 +1,4 @@
-"""RoNetwork Auto Moderation. dashboard.py imports the database code from here."""
+
 import json
 import logging
 import re
