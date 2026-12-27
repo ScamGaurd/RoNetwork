@@ -43,6 +43,7 @@ class RoNetworkBot(commands.Bot):
             "commands.tickets",
             "commands.leveling",
             "commands.automod",
+            "commands.premium",
         ]
 
         # Load all extensions
