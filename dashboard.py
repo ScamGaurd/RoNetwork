@@ -176,6 +176,23 @@ def csrf_token():
     return session["csrf"]
 
 
+@app.get("/internal/welcome-config/<int:guild_id>")
+def shared_welcome_config(guild_id):
+    key = (os.getenv("RONETWORK_SYNC_KEY") or "").strip()
+    supplied = request.headers.get("Authorization", "")
+    if not key or not hmac.compare_digest(supplied.encode(), ("Bearer " + key).encode()):
+        abort(403)
+    with database() as db:
+        row = db.execute(
+            "SELECT welcome_enabled, welcome_channel_id, welcome_message FROM guild_config WHERE guild_id = ?",
+            (str(guild_id),)
+        ).fetchone()
+    if row is None:
+        return {"config": None}
+    return {"config": {"enabled": bool(row["welcome_enabled"]),
+                       "channel_id": row["welcome_channel_id"], "message": row["welcome_message"]}}
+
+
 @app.get("/internal/level-rewards/<int:guild_id>")
 def shared_level_rewards(guild_id):
     key = (os.getenv("RONETWORK_SYNC_KEY") or "").strip()
