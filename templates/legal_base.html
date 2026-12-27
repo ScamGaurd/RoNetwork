@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %} | Asyrthic+</title>
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='mark.svg') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='asyrthic-logo.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
 </head>
 <body>
   <header class="topbar"><div class="topbar-inner">
-    <a class="brand" href="{{ url_for('home') }}"><img class="brand-mark" src="{{ url_for('static', filename='mark.svg') }}" alt="">Asyrthic<span class="brand-plus">+</span></a>
+    <a class="brand" href="{{ url_for('home') }}"><img class="brand-mark" src="{{ url_for('static', filename='asyrthic-logo.png') }}" alt="">Asyrthic<span class="brand-plus">+</span></a>
     <nav class="header-links"><a class="nav-link" href="{{ url_for('pricing') }}">Pricing</a></nav>
   </div></header>
   <main class="legal-page card">
