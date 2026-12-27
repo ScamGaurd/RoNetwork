@@ -1,0 +1,59 @@
+<section class="workspace-heading">
+  <div><div class="eyebrow"><span class="signal"></span> YOUR WORKSPACE</div><h1>Welcome back, {{ user.global_name or user.username }}</h1><p>Select a server to manage its Asyrthic+ settings.</p></div>
+  <div class="workspace-stats">
+    <div><strong>{{ guilds|length }}</strong><span>Managed servers</span></div>
+    <div><strong>{{ guilds|selectattr('installed')|list|length }}</strong><span>Bot installed</span></div>
+  </div>
+</section>
+<div class="section-heading"><div class="eyebrow">SERVER DIRECTORY</div><h2>Your servers</h2></div>
+<div class="toolbar">
+  <div class="search-field">{{ ui.icon('search') }}<input type="search" id="find" placeholder="Search your servers" aria-label="Search your servers"></div>
+  <div class="filter-group">
+    <button type="button" data-show="all" aria-pressed="true">All</button>
+    <button type="button" data-show="yes" aria-pressed="false">Added</button>
+    <button type="button" data-show="no" aria-pressed="false">Not added</button>
+  </div>
+</div>
+<div class="server-grid">
+{% for guild in guilds %}
+  {% set art = "https://cdn.discordapp.com/icons/" ~ guild.id ~ "/" ~ guild.icon ~ ".png?size=256" if guild.icon else "" %}
+  <section class="tile" data-name="{{ guild.name|lower }}" data-added="{{ 'yes' if guild.installed else 'no' }}">
+    <div class="tile-banner"></div>
+    <div class="tile-body">
+      {% if art %}<img class="server-icon" src="{{ art }}" alt="">{% else %}<div class="server-icon initials">{{ guild.name[:2]|upper }}</div>{% endif %}
+      <div class="tile-title"><h3>{{ guild.name }}</h3><span class="badge {{ 'installed' if guild.installed }}">{{ 'Added' if guild.installed else 'Not added' }}</span></div>
+      <p class="muted">{{ 'Owner' if guild.owner else 'Manager' }}{% if guild.approximate_member_count %} · {{ guild.approximate_member_count }} members{% endif %}</p>
+      {% if guild.installed %}
+        <div class="pills">{% for name, on in guild.features %}<span class="{{ 'on' if on }}">{{ name }} {{ 'on' if on else 'off' }}</span>{% endfor %}</div>
+        <a class="primary tile-action" href="{{ url_for('guild_dashboard', guild_id=guild.id) }}">Manage server {{ ui.icon('arrow') }}</a>
+      {% else %}
+        <p class="muted">Add the bot to configure this server.</p>
+        <a class="secondary tile-action" target="_blank" rel="noopener" href="https://discord.com/oauth2/authorize?client_id={{ client_id }}&scope=bot%20applications.commands&permissions=268561424&guild_id={{ guild.id }}&disable_guild_select=true">Add Asyrthic+ {{ ui.icon('arrow') }}</a>
+      {% endif %}
+    </div>
+  </section>
+{% else %}
+  <section class="card"><p>You need the Manage Server permission in a server to see it here.</p></section>
+{% endfor %}
+</div>
+<p id="none" class="empty-state" hidden>No servers match. Clear the search or choose All.</p>
+<p class="muted refresh-note">Just added the bot? <a href="{{ url_for('home') }}">Refresh your servers</a>.</p>
+<script>
+  const find = document.getElementById('find');
+  const buttons = document.querySelectorAll('[data-show]');
+  let show = 'all';
+  function filterServers() {
+    let visible = 0;
+    document.querySelectorAll('.tile').forEach(tile => {
+      tile.hidden = !tile.dataset.name.includes(find.value.toLowerCase()) || (show !== 'all' && tile.dataset.added !== show);
+      if (!tile.hidden) visible++;
+    });
+    document.getElementById('none').hidden = visible > 0 || !document.querySelector('.tile');
+  }
+  find.addEventListener('input', filterServers);
+  buttons.forEach(button => button.addEventListener('click', () => {
+    show = button.dataset.show;
+    buttons.forEach(b => b.setAttribute('aria-pressed', b === button));
+    filterServers();
+  }));
+</script>

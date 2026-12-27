@@ -1,0 +1,417 @@
+
+{% import "ui.html" as ui %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Asyrthic+ Dashboard</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='mark.svg') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{{ url_for('home') }}">{{ ui.mark() }}<span>Asyrthic<span class="brand-plus">+</span></span></a>
+    <nav class="header-links" aria-label="Main navigation">
+      <a class="nav-link {{ 'current' if page in ['servers', 'guild'] }}" href="{{ url_for('home') }}">Dashboard</a>
+      <a class="nav-link {{ 'current' if page == 'pricing' }}" href="{{ url_for('pricing') }}">Pricing</a>
+      {% if user %}<span class="account-name">{{ ui.icon('users') }} {{ user.global_name or user.username }}</span><a class="secondary compact" href="{{ url_for('logout') }}">Log out</a>
+      {% else %}<a class="primary compact" href="{{ url_for('login') }}">Sign in</a>{% endif %}
+    </nav>
+  </div>
+</header>
+
+<main class="{{ page }}">
+{% if notice %}
+    <div class="notice">{{ notice }}</div>
+{% endif %}
+
+{% if page == "login" %}
+  {% include 'login_content.html' %}
+
+{% elif page == "pricing" %}
+    <section class="card pricing-card">
+        <p class="muted">Asyrthic+ plans</p>
+        <h1>Server pricing</h1>
+        <p>Choose the plan that fits your Discord server.</p>
+        <div class="pricing-grid">
+            <article class="card">
+                <h2>Free</h2>
+                <p class="price">$0</p>
+                <ul><li>Moderation commands</li><li>Welcome messages</li><li>Tickets</li><li>Leveling and AutoMod</li></ul>
+                <a class="secondary" href="{{ url_for('home') }}">Go to dashboard</a>
+            </article>
+            <article class="card premium-card">
+                <p class="muted">Server subscription</p>
+                <h2>Asyrthic+ Premium</h2>
+                <p class="price">$3 <small>USD / month per server</small></p>
+                <ul><li>Unlock the /embed command for your server</li><li>Post custom titles, messages and colors</li><li>Manage access with Discord permissions</li></ul>
+                {% if premium_store_url %}
+                    <a class="primary" href="{{ premium_store_url }}" target="_blank" rel="noopener noreferrer">Open Discord checkout</a>
+                    <p class="muted">Choose the server to subscribe in Discord. Billing renews monthly until canceled.</p>
+                {% else %}
+                    <button disabled type="button">Checkout not available yet</button>
+                    <p class="muted">Premium checkout will appear once the Discord subscription is configured.</p>
+                {% endif %}
+            </article>
+        </div>
+    </section>
+
+{% elif page == "servers" %}
+  {% include 'servers_content.html' %}
+
+{% elif page == "guild" %}
+    <aside class="side">
+      <div class="side-heading"><div class="eyebrow">SERVER SETTINGS</div><h1>{{ guild.name }}</h1></div>
+      <nav aria-label="Settings">
+        {% for tab, icon, label in [('overview','grid','Overview'),('welcome','wave','Welcome'),('tickets','ticket','Tickets'),('leveling','chart','Leveling'),('automod','shield','Auto moderation')] %}
+        <a href="#{{ tab }}">{{ ui.icon(icon) }}<span>{{ label }}</span></a>
+        {% endfor %}
+        <a class="back-link" href="{{ url_for('home') }}">← <span>All servers</span></a>
+      </nav>
+    </aside>
+
+    <section class="card" data-tab="overview">
+        <div class="eyebrow">SERVER WORKSPACE</div><h2>Server overview</h2>
+        <p>Click a feature to change its settings. A green edge means it is on.</p>
+        <div class="tiles">
+            {% for tab, name, on, detail in [
+                ('welcome', 'Welcome', config.welcome_enabled, 'Greets new members'),
+                ('tickets', 'Tickets', ticket_config and ticket_config.panel_message_id, 'On once a panel is published'),
+                ('leveling', 'Leveling', leveling_config.enabled, level_rewards|length ~ ' reward roles'),
+                ('automod', 'Auto Moderation', automod.enabled, automod.bad_words|length ~ ' bad words')] %}
+                <a href="#{{ tab }}" class="{{ 'on' if on }}"><b>{{ name }}: {{ 'On' if on else 'Off' }}</b><span>{{ detail }}</span></a>
+            {% endfor %}
+        </div>
+        {% if automod.enabled and automod.log_channel_id not in text_channels|map(attribute='id') %}
+            <div class="warn">Auto Moderation has no working log channel. Choose one in the Auto Moderation tab.</div>
+        {% endif %}
+        {% if automod.enabled and automod.anti_raid and automod.quarantine_role_id not in roles|map(attribute='id') %}
+            <div class="warn">Anti-raid is on, but the quarantine role is missing.</div>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h2><span class="heading-icon">{{ ui.icon('wave') }}</span>Welcome settings</h2>
+        <p>Configure what happens when someone joins your server.</p>
+
+        <form method="POST">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="form_type" value="welcome">
+
+            <label>
+                <input type="checkbox" name="enabled"
+                    {% if config.welcome_enabled %}checked{% endif %}>
+                Enable welcome messages
+            </label>
+
+            <label>Welcome channel</label>
+            <select name="channel_id" required>
+                <option value="">Select a channel</option>
+                {% for channel in text_channels %}
+                    <option value="{{ channel.id }}"
+                        {% if config.welcome_channel_id == channel.id %}selected{% endif %}>
+                        #{{ channel.name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <label>Welcome message</label>
+            <textarea name="message" rows="5" maxlength="1800"
+                required>{{ config.welcome_message }}</textarea>
+
+            <p class="muted">
+                Available placeholders: {user}, {server}, {member_count}
+            </p>
+            <button type="submit">Save welcome settings</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2><span class="heading-icon">{{ ui.icon('ticket') }}</span>Ticket settings</h2>
+        <p>
+            Configure your support role, ticket category, transcript channel
+            and the channel where members open tickets.
+        </p>
+
+        <form method="POST">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="form_type" value="tickets">
+
+            <label>Support role</label>
+            <select name="support_role_id" required>
+                <option value="">Select the support role</option>
+                {% for role in roles %}
+                    <option value="{{ role.id }}"
+                        {% if ticket_config and ticket_config.support_role_id == role.id %}selected{% endif %}>
+                        {{ role.name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <label>Ticket category (where private tickets are created)</label>
+            <select name="category_id" required>
+                <option value="">Select a category</option>
+                {% for channel in category_channels %}
+                    <option value="{{ channel.id }}"
+                        {% if ticket_config and ticket_config.category_id == channel.id %}selected{% endif %}>
+                        {{ channel.name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <label>Transcript log channel</label>
+            <select name="log_channel_id" required>
+                <option value="">Select a log channel</option>
+                {% for channel in text_channels %}
+                    <option value="{{ channel.id }}"
+                        {% if ticket_config and ticket_config.log_channel_id == channel.id %}selected{% endif %}>
+                        #{{ channel.name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <label>Ticket panel channel (where members open tickets)</label>
+            <select name="panel_channel_id" required>
+                <option value="">Select a panel channel</option>
+                {% for channel in text_channels %}
+                    <option value="{{ channel.id }}"
+                        {% if ticket_config and ticket_config.panel_channel_id == channel.id %}selected{% endif %}>
+                        #{{ channel.name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <button type="submit" name="action" value="save">
+                Save ticket settings
+            </button>
+            <button type="submit" name="action" value="publish">
+                Save &amp; publish ticket panel
+            </button>
+        </form>
+
+        <p class="muted">
+            The publish button creates the dropdown panel in the selected
+            channel. If a panel was already published, it updates that message.
+        </p>
+    </section>
+
+    <section class="card">
+        <h2><span class="heading-icon">{{ ui.icon('chart') }}</span>Leveling settings</h2>
+        <p>Configure message XP, cooldowns, level-up announcements, and who can manage leveling commands.</p>
+
+        <form method="POST">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="form_type" value="leveling">
+
+            <label>
+                <input type="checkbox" name="enabled"
+                    {% if leveling_config.enabled %}checked{% endif %}>
+                Enable the leveling system
+            </label>
+
+            <label>Minimum XP per message</label>
+            <input type="number" name="xp_min" min="1" max="10000"
+                value="{{ leveling_config.xp_min }}" required>
+
+            <label>Maximum XP per message</label>
+            <input type="number" name="xp_max" min="1" max="10000"
+                value="{{ leveling_config.xp_max }}" required>
+
+            <label>XP cooldown (seconds)</label>
+            <input type="number" name="xp_cooldown" min="0" max="86400"
+                value="{{ leveling_config.xp_cooldown }}" required>
+
+            <label>Who can use all leveling admin commands?</label>
+            <select name="permission_type" id="permission_type" required>
+                <option value="owner" {% if leveling_permissions.permission_type == 'owner' %}selected{% endif %}>Server owner only</option>
+                <option value="administrator" {% if leveling_permissions.permission_type == 'administrator' %}selected{% endif %}>Administrator</option>
+                <option value="manage_guild" {% if leveling_permissions.permission_type == 'manage_guild' %}selected{% endif %}>Manage Server</option>
+                <option value="manage_messages" {% if leveling_permissions.permission_type == 'manage_messages' %}selected{% endif %}>Manage Messages</option>
+                <option value="custom_role" {% if leveling_permissions.permission_type == 'custom_role' %}selected{% endif %}>Custom role</option>
+            </select>
+
+            <label>Custom permission role (only used for Custom role)</label>
+            <select name="permission_role_id">
+                <option value="">Select a role</option>
+                {% for role in roles %}
+                    <option value="{{ role.id }}"
+                        {% if leveling_permissions.role_id == role.id %}selected{% endif %}>
+                        {{ role.name }}
+                    </option>
+                {% endfor %}
+            </select>
+
+            <button type="submit">Save leveling settings</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2><span class="heading-icon">{{ ui.icon('users') }}</span>Level reward roles</h2>
+        <p>Give members a role when they reach a specific level. The bot needs Manage Roles, and its highest role must be above each reward role.</p>
+
+        <form method="POST">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="form_type" value="level_reward">
+
+            <label>Level required</label>
+            <input type="number" name="reward_level" min="1" max="100000" required>
+
+            <label>Reward role</label>
+            <select name="reward_role_id" required>
+                <option value="">Select a role</option>
+                {% for role in roles %}
+                    <option value="{{ role.id }}">{{ role.name }}</option>
+                {% endfor %}
+            </select>
+
+            <button type="submit">Add or update reward</button>
+        </form>
+
+        {% if level_rewards %}
+            <h3>Configured rewards</h3>
+            {% for reward in level_rewards %}
+                <form method="POST" class="server">
+                    <input type="hidden" name="csrf" value="{{ csrf }}">
+                    <input type="hidden" name="form_type" value="level_reward_remove">
+                    <input type="hidden" name="reward_level" value="{{ reward.level }}">
+                    <span>Level {{ reward.level }} — {{ reward.role_name }}</span>
+                    <button class="secondary" type="submit">Remove</button>
+                </form>
+            {% endfor %}
+        {% else %}
+            <p class="muted">No level rewards configured yet.</p>
+        {% endif %}
+    </section>
+    <section class="card">
+        <h2><span class="heading-icon">{{ ui.icon('shield') }}</span>Auto moderation</h2>
+        <p>On Windows, hold Ctrl and click to select or unselect several channels.</p>
+        <form method="POST">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <input type="hidden" name="form_type" value="automod">
+
+            {% for key, text in [('enabled', 'Enable Auto Moderation (master switch)'),
+                                 ('anti_links', 'Block links (Discord invites stay allowed)'),
+                                 ('bad_words_enabled', 'Enable the bad-word filter'),
+                                 ('mass_mentions', 'Protect @everyone and @here'),
+                                 ('anti_raid', 'Quarantine new accounts (anti-raid)')] %}
+                <label><input type="checkbox" name="{{ key }}" {% if automod[key] %}checked{% endif %}> {{ text }}</label>
+            {% endfor %}
+
+            {% for key, text in [('link_channels', 'Channels where links are allowed'),
+                                 ('bad_word_allowed_channels', 'Channels where bad words are allowed')] %}
+                <label>{{ text }}</label>
+                <select name="{{ key }}" multiple size="8">
+                    {% for channel in automod_channels %}
+                        <option value="{{ channel.id }}" {% if channel.id in automod[key] %}selected{% endif %}>#{{ channel.name }}</option>
+                    {% endfor %}
+                </select>
+            {% endfor %}
+
+            <label>Bad words or phrases (one per line)</label>
+            <textarea name="bad_words" rows="6">{{ automod.bad_words | join('\n') }}</textarea>
+
+            <label>Minimum account age (days)</label>
+            <input type="number" name="min_account_age" min="0" max="3650" value="{{ automod.min_account_age }}" required>
+
+            <label>Quarantine role</label>
+            <select name="quarantine_role_id">
+                <option value="">None</option>
+                {% for role in roles if not role.managed %}
+                    <option value="{{ role.id }}" {% if automod.quarantine_role_id == role.id %}selected{% endif %}>{{ role.name }}</option>
+                {% endfor %}
+            </select>
+
+            <label>Moderation log channel</label>
+            <select name="log_channel_id">
+                <option value="">None (no logging)</option>
+                {% for channel in text_channels %}
+                    <option value="{{ channel.id }}" {% if automod.log_channel_id == channel.id %}selected{% endif %}>#{{ channel.name }}</option>
+                {% endfor %}
+            </select>
+
+            <button type="submit">Save Auto Moderation</button>
+        </form>
+    </section>
+{% endif %}
+</main>
+{% if page == "guild" %}
+<script>
+    const links = document.querySelectorAll('.side a[href^="#"]');
+    const cards = document.querySelectorAll('main > section.card');
+    function showTab() {
+        let tab = location.hash.slice(1) || sessionStorage.getItem('tab');
+        if (![...links].some(a => a.hash === '#' + tab)) tab = 'overview';
+        sessionStorage.setItem('tab', tab);
+        cards.forEach(card => {
+            // The reward roles card belongs to the Leveling tab.
+            const type = card.dataset.tab || card.querySelector('[name=form_type]').value;
+            card.hidden = (type.startsWith('level') ? 'leveling' : type) !== tab;
+        });
+        links.forEach(a => {
+            const active = a.hash === '#' + tab;
+            a.classList.toggle('active', active);
+            if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        });
+    }
+    window.addEventListener('hashchange', showTab);
+    showTab();
+
+    // Click-to-select channel lists. The hidden <select> is still what gets saved.
+    document.querySelectorAll('select[multiple]').forEach(select => {
+        const box = document.createElement('div');
+        box.className = 'picker';
+        box.innerHTML = '<input type="search" placeholder="Search channels" aria-label="Search channels"><div class="list"></div><div class="muted"></div>';
+        const [search, list, count] = box.children;
+        const update = () => count.textContent = select.selectedOptions.length + ' selected';
+        for (const option of select.options) {
+            const row = document.createElement('label');
+            const tick = document.createElement('input');
+            tick.type = 'checkbox';
+            tick.checked = option.selected;
+            tick.addEventListener('change', () => { option.selected = tick.checked; update(); });
+            row.append(tick, option.textContent);
+            list.append(row);
+        }
+        search.addEventListener('input', event => {
+            event.stopPropagation();
+            for (const row of list.children)
+                row.hidden = !row.textContent.toLowerCase().includes(search.value.toLowerCase());
+        });
+        search.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+        select.hidden = true;
+        select.after(box);
+        update();
+    });
+
+    // Live welcome preview with sample values.
+    const message = document.querySelector('textarea[name=message]');
+    const preview = document.createElement('div');
+    preview.className = 'preview';
+    const serverName = document.querySelector('.side h1').textContent;
+    const render = () => preview.textContent = message.value
+        .replaceAll('{user}', () => '@NewMember')
+        .replaceAll('{server}', () => serverName)
+        .replaceAll('{member_count}', () => '128');
+    message.after(preview);
+    message.addEventListener('input', render);
+    render();
+
+    // Warn before leaving with unsaved changes (saving one form discards edits in the others).
+    const changed = new Set();
+    document.querySelectorAll('main form').forEach(form => {
+        form.addEventListener('input', () => changed.add(form));
+        form.addEventListener('submit', () => changed.delete(form));
+    });
+    window.addEventListener('beforeunload', event => {
+        if (changed.size) event.preventDefault();
+    });
+</script>
+{% endif %}
+<footer class="site-footer">
+  <span>Asyrthic+</span>
+  <nav aria-label="Legal"><a href="{{ url_for('privacy_policy') }}">Privacy Policy</a><a href="{{ url_for('terms_of_service') }}">Terms of Service</a></nav>
+</footer>
+</body>
+</html>
