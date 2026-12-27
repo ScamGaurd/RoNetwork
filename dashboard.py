@@ -227,13 +227,19 @@ def publish_ticket_panel(guild_id, panel_channel_id, old_message_id=None):
     }
 
     if old_message_id:
-        result = discord_request(
-            "PATCH",
-            f"/channels/{panel_channel_id}/messages/{old_message_id}",
-            "Bot " + BOT_TOKEN,
-            payload
-        )
-        return result["id"]
+        try:
+            result = discord_request(
+                "PATCH",
+                f"/channels/{panel_channel_id}/messages/{old_message_id}",
+                "Bot " + BOT_TOKEN,
+                payload
+            )
+            return result["id"]
+        except requests.HTTPError as error:
+            if error.response is None or error.response.status_code != 404:
+                raise
+            # The saved message may have been deleted or be in another channel.
+            # Continue below to publish a new panel in the selected channel.
 
     result = discord_request(
         "POST",
