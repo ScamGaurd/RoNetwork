@@ -1,3 +1,6 @@
+import os
+import aiohttp
+from urllib.parse import urlsplit
 
 import discord
 from discord.ext import commands
@@ -100,38 +103,48 @@ def calculate_level(total_xp):
 # ==========================================
 
 async def give_reward_roles(guild, member, level):
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        SELECT role_id FROM level_rewards
-        WHERE guild_id = ? AND level <= ?
-    """, (str(guild.id), level))
-
-    rewards = cursor.fetchall()
-    conn.close()
-
+    base = (os.getenv("RONETWORK_DASHBOARD_URL") or "").strip().rstrip("/")
+    key = (os.getenv("RONETWORK_SYNC_KEY") or "").strip()
+    if base or key:
+        parsed = urlsplit(base)
+        if (not key or parsed.scheme != "https" or not parsed.netloc
+                or parsed.username or parsed.password or parsed.query or parsed.fragment):
+            print("Level rewards: configure an HTTPS dashboard URL and sync key.")
+            return
+        try:
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(
+                    f"{base}/internal/level-rewards/{guild.id}",
+                    headers={"Authorization": "Bearer " + key},
+                    allow_redirects=False
+                ) as response:
+                    if response.status != 200:
+                        print(f"Level rewards dashboard returned HTTP {response.status}.")
+                        return
+                    data = await response.json()
+            role_ids = [int(r["role_id"]) for r in data["rewards"] if int(r["level"]) <= level]
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError) as error:
+            print(f"Level rewards sync failed: {type(error).__name__}")
+            return
+    else:
+        with get_connection() as conn:
+            rows = conn.execute(
+                "SELECT role_id FROM level_rewards WHERE guild_id = ? AND level <= ?",
+                (str(guild.id), level)
+            ).fetchall()
+        role_ids = [int(row[0]) for row in rows]
     roles = []
-
-    for (role_id,) in rewards:
-        role = guild.get_role(int(role_id))
-
+    for role_id in role_ids:
+        role = guild.get_role(role_id)
         if role and role not in member.roles:
             roles.append(role)
-
     if not roles:
         return
-
     try:
-        await member.add_roles(
-            *roles,
-            reason="RoNetwork level reward"
-        )
+        await member.add_roles(*roles, reason="RoNetwork level reward")
     except discord.Forbidden:
-        print(
-            f"Cannot assign level reward roles to {member}: "
-            "check Manage Roles permission and role hierarchy."
-        )
+        print("Cannot assign level reward roles: check Manage Roles and role hierarchy.")
     except discord.HTTPException as error:
         print(f"Could not assign reward roles: {error}")
 

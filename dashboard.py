@@ -176,6 +176,20 @@ def csrf_token():
     return session["csrf"]
 
 
+@app.get("/internal/level-rewards/<int:guild_id>")
+def shared_level_rewards(guild_id):
+    key = (os.getenv("RONETWORK_SYNC_KEY") or "").strip()
+    supplied = request.headers.get("Authorization", "")
+    if not key or not hmac.compare_digest(supplied.encode(), ("Bearer " + key).encode()):
+        abort(403)
+    with database() as db:
+        rows = db.execute(
+            "SELECT level, role_id FROM level_rewards WHERE guild_id = ? ORDER BY level",
+            (str(guild_id),)
+        ).fetchall()
+    return {"rewards": [{"level": row["level"], "role_id": str(row["role_id"])} for row in rows]}
+
+
 def publish_ticket_panel(guild_id, panel_channel_id, old_message_id=None):
     """Create or update the dropdown panel using the bot's Discord API token."""
     payload = {
