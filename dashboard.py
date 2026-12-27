@@ -466,14 +466,24 @@ PAGE = """
         @keyframes pop { from { opacity: 0; transform: scale(.8); } }
         @keyframes spin { to { transform: rotate(360deg); } }
         @keyframes wave { 25% { transform: rotate(-18deg); } 50% { transform: rotate(14deg); } 75% { transform: rotate(-8deg); } }
+        .header-links { display: flex; align-items: center; gap: 12px; }
+        .header-links a { background: #41435b; }
+        .pricing-card { max-width: 850px; margin: auto; }
+        .pricing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+        .premium-card { border-color: #a78bfa; }
+        .price { color: #fff; font-size: 32px; font-weight: bold; }
+        .price small { color: #b6b8c9; font-size: 14px; font-weight: normal; }
+        .pricing-grid li { color: #b6b8c9; margin: 10px 0; }
+        button:disabled { opacity: .65; cursor: not-allowed; }
     </style>
 </head>
 <body>
 <header>
     <strong class="brand">{% if bot_logo %}<img src="{{ bot_logo }}" alt="">{% endif %}RoNetwork</strong>
-    {% if user %}
-        <span>{{ user.username }}</span>
-    {% endif %}
+    <div class="header-links">
+        <a href="{{ url_for('pricing') }}">Pricing</a>
+        {% if user %}<span>{{ user.username }}</span>{% endif %}
+    </div>
 </header>
 
 <main class="{{ page }}">
@@ -498,6 +508,34 @@ PAGE = """
             <div class="msg"><b>RoNetwork</b>⭐ Alex reached level 5!</div>
         </section>
     </div>
+
+{% elif page == "pricing" %}
+    <section class="card pricing-card">
+        <p class="muted">RoNetwork plans</p>
+        <h1>Server pricing</h1>
+        <p>Choose the plan that fits your Discord server.</p>
+        <div class="pricing-grid">
+            <article class="card">
+                <h2>Free</h2>
+                <p class="price">$0</p>
+                <ul><li>Moderation commands</li><li>Welcome messages</li><li>Tickets</li><li>Leveling and AutoMod</li></ul>
+                <a class="secondary" href="{{ url_for('home') }}">Go to dashboard</a>
+            </article>
+            <article class="card premium-card">
+                <p class="muted">Server subscription</p>
+                <h2>RoNetwork Premium</h2>
+                <p class="price">$3 <small>USD / month per server</small></p>
+                <ul><li>Unlock the /embed command for your server</li><li>Post custom titles, messages and colors</li><li>Manage access with Discord permissions</li></ul>
+                {% if premium_store_url %}
+                    <a href="{{ premium_store_url }}" target="_blank" rel="noopener noreferrer">Open Discord checkout</a>
+                    <p class="muted">Choose the server to subscribe in Discord. Billing renews monthly until canceled.</p>
+                {% else %}
+                    <button disabled type="button">Checkout not available yet</button>
+                    <p class="muted">Premium checkout will appear once the Discord subscription is configured.</p>
+                {% endif %}
+            </article>
+        </div>
+    </section>
 
 {% elif page == "servers" %}
     <div class="welcome">
@@ -969,6 +1007,15 @@ def inject_bot_logo():
         except (requests.RequestException, KeyError):
             return {"bot_logo": None}
     return {"bot_logo": bot_logo_cache["url"]}
+
+
+@app.get("/pricing")
+def pricing():
+    sku = (os.getenv("RONETWORK_PREMIUM_SKU_ID") or "").strip()
+    store_url = None
+    if CLIENT_ID and CLIENT_ID.isascii() and CLIENT_ID.isdigit() and sku.isascii() and sku.isdigit() and int(sku) > 0:
+        store_url = f"https://discord.com/application-directory/{CLIENT_ID}/store/{sku}"
+    return render_template_string(PAGE, page="pricing", user=session.get("user"), premium_store_url=store_url)
 
 
 @app.route("/")
