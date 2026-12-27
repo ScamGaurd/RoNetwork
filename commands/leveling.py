@@ -1,3 +1,4 @@
+import asyncio
 import os
 import aiohttp
 from urllib.parse import urlsplit
@@ -241,6 +242,32 @@ class Leveling(commands.Cog):
     async def cog_load(self):
         initialize_database()
         print("RoNetwork leveling database initialized!")
+        asyncio.create_task(self.check_reward_sync())
+
+    async def check_reward_sync(self):
+        await self.bot.wait_until_ready()
+        base = (os.getenv("RONETWORK_DASHBOARD_URL") or "").strip().rstrip("/")
+        key = (os.getenv("RONETWORK_SYNC_KEY") or "").strip()
+        parsed = urlsplit(base)
+        if not key or parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+            print("Reward sync check: missing key or invalid HTTPS dashboard URL.")
+            return
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+                for guild in self.bot.guilds:
+                    async with session.get(f"{base}/internal/level-rewards/{guild.id}",
+                            headers={"Authorization": "Bearer " + key}, allow_redirects=False) as response:
+                        if response.status != 200:
+                            print(f"Reward sync check: guild {guild.id} HTTP {response.status}.")
+                            continue
+                        rewards = (await response.json())["rewards"]
+                    me = guild.me
+                    manageable = sum(1 for reward in rewards if me and (role := guild.get_role(int(reward["role_id"])))
+                                     and not role.managed and role < me.top_role and me.guild_permissions.manage_roles)
+                    print(f"Reward sync check: guild {guild.id} OK; {len(rewards)} rewards, {manageable} manageable.")
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError) as error:
+            print(f"Reward sync check failed: {type(error).__name__}.")
+
 
     # ======================================
     # MESSAGE XP
