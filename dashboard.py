@@ -19,7 +19,7 @@ app = Flask(__name__)
 app.secret_key = os.getenv("DASHBOARD_SECRET")
 CLIENT_ID = os.getenv("DISCORD_CLIENT_ID")
 CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET")
-BOT_TOKEN = os.getenv("DISCORD_TOKEN")
+BOT_TOKEN = (os.getenv("DISCORD_TOKEN") or "").strip()
 REDIRECT_URI = os.getenv("DASHBOARD_REDIRECT_URI", "").strip()
 
 API = "https://discord.com/api/v10"
@@ -156,10 +156,7 @@ def bot_is_in_guild(guild_id):
         return False
 
     except requests.RequestException as error:
-        print(
-            f"Discord membership check failed for "
-            f"guild {guild_id}: {error}"
-        )
+        print(f"Discord request failed: {type(error).__name__}")
         raise
 
 def authorized_guild(guild_id):
@@ -972,7 +969,7 @@ def home():
         )
 
     except requests.RequestException as error:
-        print(f"Dashboard Discord API error: {error}")
+        print(f"Discord request failed: {type(error).__name__}")
 
         return (
             "Discord is temporarily unavailable. "
