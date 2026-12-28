@@ -39,14 +39,10 @@ app.config.update(
 )
 
 
-<<<<<<< HEAD
-def database():
-=======
 def database():
     connection = sqlite3.connect(DB)
     connection.row_factory = sqlite3.Row
     return connection
-
 
 def initialize_database():
     with database() as db:
@@ -799,4 +795,4 @@ if __name__ == "__main__":
         port=int(os.environ.get("PORT", 10000)),
         debug=False
     )
->>>>>>> 6a63b6be0efc0c7eb24f02ffe44377b317e8da38
+
