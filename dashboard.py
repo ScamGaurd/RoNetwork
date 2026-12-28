@@ -8,13 +8,10 @@ import requests
 from urllib.parse import urlencode
 from flask import (
     Flask, redirect, request, session,
-<<<<<<< HEAD
-    render_template, render_template_string, url_for, abort
-=======
     render_template, url_for, abort
->>>>>>> 6a63b6be0efc0c7eb24f02ffe44377b317e8da38
 )
 from dotenv import load_dotenv
+from commands.automod import init_db, load_settings, save_settings
 from commands.automod import init_db, load_settings, save_settings
 
 load_dotenv()
