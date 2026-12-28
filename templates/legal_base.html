@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} | Asyrthic+</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='asyrthic-logo.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner">
+    <a class="brand" href="{{ url_for('home') }}"><img class="brand-mark" src="{{ url_for('static', filename='asyrthic-logo.png') }}" alt="">Asyrthic<span class="brand-plus">+</span></a>
+    <nav class="header-links"><a class="nav-link" href="{{ url_for('pricing') }}">Pricing</a></nav>
+  </div></header>
+  <main class="legal-page card">
+    {% if not contact %}<p class="notice">Draft preview. A public support email must be configured before publishing.</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer"><span>Asyrthic+</span><nav><a href="{{ url_for('privacy_policy') }}">Privacy Policy</a> · <a href="{{ url_for('terms_of_service') }}">Terms of Service</a></nav></footer>
+</body>
+</html>

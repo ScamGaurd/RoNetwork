@@ -1,0 +1,22 @@
+{% extends 'legal_base.html' %}
+{% block title %}Privacy Policy{% endblock %}
+{% block content %}
+<h1>Privacy Policy</h1>
+<p>Last updated {{ policy_date }}.</p>
+<p>This policy describes how the Asyrthic+ Discord bot and dashboard use information.</p>
+<h2>Information used</h2>
+<ul>
+  <li>Discord sign-in provides your profile and server list. The dashboard uses an OAuth access token and a session cookie to keep you signed in and check which servers you can manage.</li>
+  <li>The bot uses server, channel, role and member IDs, server settings, and member XP and levels to provide moderation, welcome, ticket and leveling features.</li>
+  <li>When enabled, AutoMod checks message content and may send moderation details to the configured log channel. Ticket transcripts can include authors, message text, timestamps and attachment links and are sent to the configured ticket log channel.</li>
+  <li>For Premium features, the bot checks Discord-provided subscription entitlements and the server ID. Discord handles checkout when available.</li>
+</ul>
+<h2>Use and sharing</h2>
+<p>We use this information to operate the features above, authenticate dashboard users and apply server settings. The service sends requests to Discord to provide these features. Hosting providers run the bot and dashboard. Server administrators and others with access to configured log channels may see information posted there.</p>
+<h2>Storage and retention</h2>
+<p>Server settings, XP and ticket records are stored in the application's databases. Moderation logs and ticket transcripts may remain in Discord channels until removed by people with the appropriate permissions. Retention depends on the feature and server settings. There is no fixed automatic deletion schedule for all records.</p>
+<h2>Access, correction and deletion</h2>
+<p>To request access, correction or deletion, {% if contact %}email <a href="mailto:{{ contact }}">{{ contact }}</a>{% else %}contact the service operator once a support address is provided{% endif %}. Include your Discord user ID and the request. Never send your password or bot token. We may ask for information needed to verify the request. For copies in a server's channels, contact that server's administrators as well.</p>
+<h2>Security and changes</h2>
+<p>Access to dashboard settings is limited by Discord sign-in and server permissions. No system can guarantee complete security. This page will be updated when data practices change.</p>
+{% endblock %}
