@@ -2,107 +2,122 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
+
 import sqlite3
 import io
 import html
+import logging
+import re
+
 from datetime import datetime, timezone
 
 
 DB_NAME = "ronetwork.db"
+logger = logging.getLogger(__name__)
 
+
+# ==========================================
+# DATABASE
+# ==========================================
 
 def get_connection():
-    return sqlite3.connect(DB_NAME)
+    conn = sqlite3.connect(DB_NAME)
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
 
 
 def initialize_database():
-    conn = get_connection()
-    cursor = conn.cursor()
+    with get_connection() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS ticket_config (
+                guild_id TEXT PRIMARY KEY,
+                support_role_id TEXT NOT NULL,
+                category_id TEXT,
+                log_channel_id TEXT NOT NULL
+            )
+        """)
 
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS ticket_config (
-            guild_id TEXT PRIMARY KEY,
-            support_role_id TEXT NOT NULL,
-            category_id TEXT,
-            log_channel_id TEXT NOT NULL
-        )
-    """)
-
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS tickets (
-            channel_id TEXT PRIMARY KEY,
-            guild_id TEXT NOT NULL,
-            creator_id TEXT NOT NULL,
-            claimed_by TEXT,
-            status TEXT NOT NULL
-        )
-    """)
-
-    conn.commit()
-    conn.close()
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS tickets (
+                channel_id TEXT PRIMARY KEY,
+                guild_id TEXT NOT NULL,
+                creator_id TEXT NOT NULL,
+                claimed_by TEXT,
+                status TEXT NOT NULL
+            )
+        """)
 
 
 def get_config(guild_id):
-    conn = get_connection()
-    cursor = conn.cursor()
+    with get_connection() as conn:
+        return conn.execute("""
+            SELECT support_role_id, category_id, log_channel_id
+            FROM ticket_config
+            WHERE guild_id = ?
+        """, (str(guild_id),)).fetchone()
 
-    cursor.execute("""
-        SELECT support_role_id, category_id, log_channel_id
-        FROM ticket_config
-        WHERE guild_id = ?
-    """, (str(guild_id),))
 
-    result = cursor.fetchone()
-    conn.close()
-    return result
+def save_config(guild_id, support_role, category, log_channel):
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT OR REPLACE INTO ticket_config
+            (guild_id, support_role_id, category_id, log_channel_id)
+            VALUES (?, ?, ?, ?)
+        """, (
+            str(guild_id),
+            str(support_role.id),
+            str(category.id),
+            str(log_channel.id)
+        ))
 
 
 def get_ticket(channel_id):
-    conn = get_connection()
-    cursor = conn.cursor()
+    with get_connection() as conn:
+        return conn.execute("""
+            SELECT guild_id, creator_id, claimed_by, status
+            FROM tickets
+            WHERE channel_id = ?
+        """, (str(channel_id),)).fetchone()
 
-    cursor.execute("""
-        SELECT guild_id, creator_id, claimed_by, status
-        FROM tickets
-        WHERE channel_id = ?
-    """, (str(channel_id),))
 
-    result = cursor.fetchone()
-    conn.close()
-    return result
+def get_open_ticket(guild_id, creator_id):
+    with get_connection() as conn:
+        return conn.execute("""
+            SELECT channel_id
+            FROM tickets
+            WHERE guild_id = ?
+            AND creator_id = ?
+            AND status = 'open'
+        """, (str(guild_id), str(creator_id))).fetchone()
 
 
 def save_ticket(channel_id, guild_id, creator_id):
-    conn = get_connection()
-    cursor = conn.cursor()
-
-    cursor.execute("""
-        INSERT INTO tickets
-        (channel_id, guild_id, creator_id, claimed_by, status)
-        VALUES (?, ?, ?, NULL, 'open')
-    """, (str(channel_id), str(guild_id), str(creator_id)))
-
-    conn.commit()
-    conn.close()
+    with get_connection() as conn:
+        conn.execute("""
+            INSERT INTO tickets
+            (channel_id, guild_id, creator_id, claimed_by, status)
+            VALUES (?, ?, ?, NULL, 'open')
+        """, (
+            str(channel_id),
+            str(guild_id),
+            str(creator_id)
+        ))
 
 
 def update_ticket(channel_id, field, value):
-    allowed_fields = ("claimed_by", "status")
-
-    if field not in allowed_fields:
+    if field not in ("claimed_by", "status"):
         return
 
-    conn = get_connection()
-    cursor = conn.cursor()
+    with get_connection() as conn:
+        conn.execute(
+            f"UPDATE tickets SET {field} = ? WHERE channel_id = ?",
+            (str(value), str(channel_id))
+        )
 
-    cursor.execute(
-        f"UPDATE tickets SET {field} = ? WHERE channel_id = ?",
-        (str(value), str(channel_id))
-    )
 
-    conn.commit()
-    conn.close()
-
+# ==========================================
+# HELPERS
+# ==========================================
 
 def is_staff(member, config):
     if member.guild_permissions.manage_guild:
@@ -113,8 +128,21 @@ def is_staff(member, config):
 
     support_role_id = int(config[0])
 
-    return any(role.id == support_role_id for role in member.roles)
+    return any(
+        role.id == support_role_id
+        for role in member.roles
+    )
 
+
+def safe_channel_name(name):
+    name = re.sub(r"[^a-zA-Z0-9-]", "-", name.lower())
+    name = re.sub(r"-+", "-", name).strip("-")
+    return name[:40] or "member"
+
+
+# ==========================================
+# HTML TRANSCRIPTS
+# ==========================================
 
 async def create_transcript(channel):
     messages = []
@@ -123,7 +151,10 @@ async def create_transcript(channel):
         limit=None,
         oldest_first=True
     ):
-        timestamp = message.created_at.strftime("%Y-%m-%d %H:%M:%S UTC")
+        timestamp = message.created_at.strftime(
+            "%Y-%m-%d %H:%M:%S UTC"
+        )
+
         author = html.escape(str(message.author))
         content = html.escape(message.content or "")
 
@@ -132,9 +163,19 @@ async def create_transcript(channel):
         for attachment in message.attachments:
             url = html.escape(attachment.url, quote=True)
             filename = html.escape(attachment.filename)
+
             attachments += (
-                f'<p>Attachment: <a href="{url}">{filename}</a></p>'
+                f'<p>Attachment: '
+                f'<a href="{url}">{filename}</a></p>'
             )
+
+        embeds = ""
+
+        for embed in message.embeds:
+            if embed.title:
+                embeds += (
+                    f'<p>Embed: {html.escape(embed.title)}</p>'
+                )
 
         messages.append(f"""
         <div class="message">
@@ -142,6 +183,7 @@ async def create_transcript(channel):
             <small>{timestamp}</small>
             <p>{content}</p>
             {attachments}
+            {embeds}
         </div>
         """)
 
@@ -150,30 +192,40 @@ async def create_transcript(channel):
     <html>
     <head>
         <meta charset="UTF-8">
-        <title>RoNetwork Ticket Transcript</title>
+        <title>Forest Donate Ticket Transcript</title>
         <style>
             body {{
-                background: #232428;
+                background: #111713;
                 color: #ffffff;
                 font-family: Arial, sans-serif;
                 padding: 25px;
             }}
-            h1 {{ color: #7289da; }}
+
+            h1 {{ color: #228B22; }}
+
             .message {{
-                background: #313338;
+                background: #1c2921;
                 padding: 12px;
                 margin: 10px 0;
                 border-radius: 8px;
             }}
-            small {{ color: #aaaaaa; margin-left: 10px; }}
+
+            small {{
+                color: #aaaaaa;
+                margin-left: 10px;
+            }}
+
             p {{ white-space: pre-wrap; }}
-            a {{ color: #8ab4f8; }}
+
+            a {{ color: #90EE90; }}
         </style>
     </head>
     <body>
-        <h1>RoNetwork Ticket Transcript</h1>
-        <p>Channel: {html.escape(channel.name)}</p>
+        <h1>🌲 Forest Donate Ticket Transcript</h1>
         <p>Server: {html.escape(channel.guild.name)}</p>
+        <p>Channel: {html.escape(channel.name)}</p>
+        <p>Generated: {datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")}</p>
+
         {''.join(messages)}
     </body>
     </html>
@@ -182,14 +234,19 @@ async def create_transcript(channel):
     return io.BytesIO(page.encode("utf-8"))
 
 
+# ==========================================
+# TICKET PANEL
+# ==========================================
+
 class TicketPanelView(discord.ui.View):
+
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog
 
     @discord.ui.select(
         placeholder="Choose a ticket category...",
-        custom_id="ronetwork:ticket_category",
+        custom_id="forest:ticket_category",
         options=[
             discord.SelectOption(
                 label="General Support",
@@ -228,7 +285,12 @@ class TicketPanelView(discord.ui.View):
         )
 
 
+# ==========================================
+# TICKET CONTROL BUTTONS
+# ==========================================
+
 class TicketControlView(discord.ui.View):
+
     def __init__(self, cog):
         super().__init__(timeout=None)
         self.cog = cog
@@ -237,7 +299,7 @@ class TicketControlView(discord.ui.View):
         label="Claim",
         emoji="🙋",
         style=discord.ButtonStyle.primary,
-        custom_id="ronetwork:ticket_claim"
+        custom_id="forest:ticket_claim"
     )
     async def claim(
         self,
@@ -247,10 +309,10 @@ class TicketControlView(discord.ui.View):
         await self.cog.claim_ticket(interaction)
 
     @discord.ui.button(
-        label="Close",
+        label="Close Ticket",
         emoji="🔒",
         style=discord.ButtonStyle.danger,
-        custom_id="ronetwork:ticket_close"
+        custom_id="forest:ticket_close"
     )
     async def close(
         self,
@@ -259,39 +321,35 @@ class TicketControlView(discord.ui.View):
     ):
         await self.cog.close_ticket(interaction)
 
-    @discord.ui.button(
-        label="Reopen",
-        emoji="🔓",
-        style=discord.ButtonStyle.success,
-        custom_id="ronetwork:ticket_reopen"
-    )
-    async def reopen(
-        self,
-        interaction: discord.Interaction,
-        button: discord.ui.Button
-    ):
-        await self.cog.reopen_ticket(interaction)
 
+# ==========================================
+# TICKET COG
+# ==========================================
 
 class Tickets(commands.Cog):
+
     def __init__(self, bot):
         self.bot = bot
         initialize_database()
 
     async def cog_load(self):
-        # Register persistent views so buttons keep working after restarts.
+        # Register persistent views after loading the cog.
         self.bot.add_view(TicketPanelView(self))
         self.bot.add_view(TicketControlView(self))
 
+    # ======================================
+    # SETUP COMMAND
+    # ======================================
+
     @app_commands.command(
         name="ticketsetup",
-        description="Set up the RoNetwork ticket panel."
+        description="Set up the Forest Donate ticket system."
     )
     @app_commands.checks.has_permissions(manage_guild=True)
     @app_commands.describe(
-        support_role="Role that can view and manage tickets.",
-        ticket_category="Discord category where ticket channels are created.",
-        log_channel="Channel where ticket transcripts are sent."
+        support_role="Role that manages tickets.",
+        ticket_category="Category where tickets are created.",
+        log_channel="Channel where transcripts are sent."
     )
     async def ticketsetup(
         self,
@@ -300,6 +358,7 @@ class Tickets(commands.Cog):
         ticket_category: discord.CategoryChannel,
         log_channel: discord.TextChannel
     ):
+
         if interaction.guild is None:
             await interaction.response.send_message(
                 "This command must be used inside a server.",
@@ -307,34 +366,61 @@ class Tickets(commands.Cog):
             )
             return
 
-        conn = get_connection()
-        cursor = conn.cursor()
+        bot_member = interaction.guild.me
 
-        cursor.execute("""
-            INSERT OR REPLACE INTO ticket_config
-            (guild_id, support_role_id, category_id, log_channel_id)
-            VALUES (?, ?, ?, ?)
-        """, (
-            str(interaction.guild.id),
-            str(support_role.id),
-            str(ticket_category.id),
-            str(log_channel.id)
-        ))
+        if bot_member is None:
+            await interaction.response.send_message(
+                "I could not find my bot member in this server.",
+                ephemeral=True
+            )
+            return
 
-        conn.commit()
-        conn.close()
+        permissions = interaction.guild.me.guild_permissions
 
-        embed = discord.Embed(
-            title="🎫 RoNetwork Support",
-            description=(
-                "Need help? Select a category from the dropdown below "
-                "to open a private support ticket.\n\n"
-                "Our support team will assist you as soon as possible."
-            ),
-            color=discord.Color.blurple()
+        if not permissions.manage_channels:
+            await interaction.response.send_message(
+                "❌ I need Manage Channels permission.",
+                ephemeral=True
+            )
+            return
+
+        if not permissions.view_channel or not permissions.send_messages:
+            await interaction.response.send_message(
+                "❌ I need View Channels and Send Messages permissions.",
+                ephemeral=True
+            )
+            return
+
+        if not permissions.attach_files:
+            await interaction.response.send_message(
+                "❌ I need Attach Files permission to upload transcripts.",
+                ephemeral=True
+            )
+            return
+
+        save_config(
+            interaction.guild.id,
+            support_role,
+            ticket_category,
+            log_channel
         )
 
-        embed.set_footer(text="Powered by RoNetwork")
+        embed = discord.Embed(
+            title="🌲 Forest Donate Support",
+            description=(
+                "Need help? Select a category below to open a private ticket.\n\n"
+                "🎫 **General Support**\n"
+                "🚨 **Player Report**\n"
+                "🤝 **Partnership**\n"
+                "💬 **Other**\n\n"
+                "Our support team will assist you as soon as possible."
+            ),
+            color=discord.Color.green()
+        )
+
+        embed.set_footer(
+            text="Forest Donate • Support System"
+        )
 
         await interaction.channel.send(
             embed=embed,
@@ -342,11 +428,19 @@ class Tickets(commands.Cog):
         )
 
         await interaction.response.send_message(
-            "Ticket system configured and panel created!",
+            "✅ Forest Donate ticket system configured successfully!\n"
+            f"Support role: {support_role.mention}\n"
+            f"Ticket category: {ticket_category.mention}\n"
+            f"Transcript channel: {log_channel.mention}",
             ephemeral=True
         )
 
+    # ======================================
+    # CREATE TICKET
+    # ======================================
+
     async def create_ticket(self, interaction, ticket_type):
+
         guild = interaction.guild
 
         if guild is None:
@@ -360,58 +454,48 @@ class Tickets(commands.Cog):
 
         if not config:
             await interaction.response.send_message(
-                "The ticket system has not been configured yet.",
+                "❌ The ticket system has not been configured yet. "
+                "Ask an administrator to run /ticketsetup.",
                 ephemeral=True
             )
             return
 
         support_role = guild.get_role(int(config[0]))
+        category = guild.get_channel(int(config[1]))
 
         if support_role is None:
             await interaction.response.send_message(
-                "The configured support role no longer exists.",
+                "❌ The configured support role could not be found.",
                 ephemeral=True
             )
             return
 
-        conn = get_connection()
-        cursor = conn.cursor()
+        if not isinstance(category, discord.CategoryChannel):
+            await interaction.response.send_message(
+                "❌ The configured ticket category could not be found.",
+                ephemeral=True
+            )
+            return
 
-        cursor.execute("""
-            SELECT channel_id FROM tickets
-            WHERE guild_id = ? AND creator_id = ? AND status = 'open'
-        """, (str(guild.id), str(interaction.user.id)))
-
-        existing = cursor.fetchone()
-        conn.close()
+        existing = get_open_ticket(
+            guild.id,
+            interaction.user.id
+        )
 
         if existing:
             existing_channel = guild.get_channel(int(existing[0]))
 
             if existing_channel:
                 await interaction.response.send_message(
-                    f"You already have an open ticket: {existing_channel.mention}",
+                    f"❌ You already have an open ticket: "
+                    f"{existing_channel.mention}",
                     ephemeral=True
                 )
                 return
 
             update_ticket(existing[0], "status", "closed")
 
-        category = guild.get_channel(int(config[1])) if config[1] else None
-
-        if not isinstance(category, discord.CategoryChannel):
-            await interaction.response.send_message(
-                "The configured ticket category could not be found.",
-                ephemeral=True
-            )
-            return
-
-        safe_name = "".join(
-            char.lower() if char.isalnum() else "-"
-            for char in interaction.user.name
-        ).strip("-")[:30]
-
-        channel_name = f"ticket-{safe_name or interaction.user.id}"
+        bot_member = guild.me
 
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(
@@ -429,7 +513,7 @@ class Tickets(commands.Cog):
                 read_message_history=True,
                 attach_files=True
             ),
-            guild.me: discord.PermissionOverwrite(
+            bot_member: discord.PermissionOverwrite(
                 view_channel=True,
                 send_messages=True,
                 read_message_history=True,
@@ -438,26 +522,6 @@ class Tickets(commands.Cog):
             )
         }
 
-        try:
-            channel = await guild.create_text_channel(
-                name=channel_name,
-                category=category,
-                overwrites=overwrites,
-                reason=f"Ticket opened by {interaction.user}"
-            )
-        except discord.Forbidden:
-            await interaction.response.send_message(
-                "I need Manage Channels and View Channels permissions.",
-                ephemeral=True
-            )
-            return
-
-        save_ticket(
-            channel.id,
-            guild.id,
-            interaction.user.id
-        )
-
         labels = {
             "support": "General Support",
             "report": "Player Report",
@@ -465,49 +529,87 @@ class Tickets(commands.Cog):
             "other": "Other"
         }
 
-        embed = discord.Embed(
-            title=f"🎫 {labels.get(ticket_type, 'Support')} Ticket",
-            description=(
-                f"Hello {interaction.user.mention}!\n\n"
-                "Please describe your issue. A member of our support "
-                "team will help you shortly.\n\n"
-                "Use the buttons below to manage this ticket."
-            ),
-            color=discord.Color.blurple()
+        channel_name = (
+            f"ticket-{safe_channel_name(interaction.user.name)}"
         )
 
-        embed.add_field(
-            name="Opened by",
-            value=interaction.user.mention
-        )
+        await interaction.response.defer(ephemeral=True)
 
-        embed.add_field(
-            name="Category",
-            value=labels.get(ticket_type, "Other")
-        )
-
-        await channel.send(
-            content=f"{interaction.user.mention} {support_role.mention}",
-            embed=embed,
-            view=TicketControlView(self),
-            allowed_mentions=discord.AllowedMentions(
-                users=True,
-                roles=True,
-                everyone=False
+        try:
+            channel = await guild.create_text_channel(
+                name=channel_name,
+                category=category,
+                overwrites=overwrites,
+                reason=f"Ticket opened by {interaction.user}"
             )
-        )
 
-        await interaction.response.send_message(
-            f"Your ticket has been created: {channel.mention}",
-            ephemeral=True
-        )
+            save_ticket(
+                channel.id,
+                guild.id,
+                interaction.user.id
+            )
+
+            embed = discord.Embed(
+                title=f"🎫 {labels[ticket_type]}",
+                description=(
+                    f"Hello {interaction.user.mention}!\n\n"
+                    "Please describe your issue below.\n"
+                    "Our support team will help you shortly.\n\n"
+                    "Use the buttons below to manage this ticket."
+                ),
+                color=discord.Color.green()
+            )
+
+            embed.add_field(
+                name="Opened by",
+                value=interaction.user.mention
+            )
+
+            embed.add_field(
+                name="Category",
+                value=labels[ticket_type]
+            )
+
+            await channel.send(
+                content=f"{interaction.user.mention} {support_role.mention}",
+                embed=embed,
+                view=TicketControlView(self),
+                allowed_mentions=discord.AllowedMentions(
+                    users=True,
+                    roles=True
+                )
+            )
+
+            await interaction.followup.send(
+                f"✅ Your ticket has been created: {channel.mention}",
+                ephemeral=True
+            )
+
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "❌ I don't have permission to create or manage ticket channels.",
+                ephemeral=True
+            )
+
+        except discord.HTTPException:
+            logger.exception("Could not create ticket channel.")
+
+            await interaction.followup.send(
+                "❌ Something went wrong while creating your ticket.",
+                ephemeral=True
+            )
+
+    # ======================================
+    # CLAIM TICKET
+    # ======================================
 
     async def claim_ticket(self, interaction):
+
         ticket = get_ticket(interaction.channel_id)
 
         if not ticket or ticket[3] != "open":
             await interaction.response.send_message(
-                "This is not an open ticket.",
+                "❌ This is not an open ticket.",
                 ephemeral=True
             )
             return
@@ -516,30 +618,39 @@ class Tickets(commands.Cog):
 
         if not is_staff(interaction.user, config):
             await interaction.response.send_message(
-                "Only the support team can claim tickets.",
+                "❌ Only the support team can claim tickets.",
                 ephemeral=True
             )
             return
 
         if ticket[2]:
             await interaction.response.send_message(
-                "This ticket has already been claimed.",
+                "❌ This ticket has already been claimed.",
                 ephemeral=True
             )
             return
 
-        update_ticket(interaction.channel_id, "claimed_by", interaction.user.id)
+        update_ticket(
+            interaction.channel_id,
+            "claimed_by",
+            interaction.user.id
+        )
 
         await interaction.response.send_message(
             f"🙋 {interaction.user.mention} has claimed this ticket!"
         )
 
+    # ======================================
+    # CLOSE TICKET + DELETE CHANNEL
+    # ======================================
+
     async def close_ticket(self, interaction):
+
         ticket = get_ticket(interaction.channel_id)
 
         if not ticket or ticket[3] != "open":
             await interaction.response.send_message(
-                "This ticket is already closed or is not registered.",
+                "❌ This is not an open ticket.",
                 ephemeral=True
             )
             return
@@ -547,110 +658,109 @@ class Tickets(commands.Cog):
         config = get_config(interaction.guild_id)
 
         is_creator = str(interaction.user.id) == ticket[1]
+
         if not is_creator and not is_staff(interaction.user, config):
             await interaction.response.send_message(
-                "Only the ticket creator or support team can close this ticket.",
+                "❌ Only the ticket creator or support team can close this ticket.",
                 ephemeral=True
             )
             return
 
         await interaction.response.defer(ephemeral=True)
 
-        transcript = await create_transcript(interaction.channel)
+        try:
+            # Generate transcript before deleting the channel.
+            transcript = await create_transcript(interaction.channel)
 
-        if config:
-            log_channel = interaction.guild.get_channel(int(config[2]))
-
-            if log_channel:
-                transcript.seek(0)
-                await log_channel.send(
-                    content=(
-                        f"📁 Transcript for **{interaction.channel.name}** "
-                        f"(closed by {interaction.user.mention})"
-                    ),
-                    file=discord.File(
-                        transcript,
-                        filename=f"{interaction.channel.name}-transcript.html"
-                    )
+            if not config:
+                await interaction.followup.send(
+                    "❌ Ticket configuration is missing. "
+                    "The channel has not been deleted.",
+                    ephemeral=True
                 )
+                return
 
-        creator = interaction.guild.get_member(int(ticket[1]))
-
-        if creator:
-            await interaction.channel.set_permissions(
-                creator,
-                view_channel=True,
-                send_messages=False,
-                read_message_history=True
+            log_channel = interaction.guild.get_channel(
+                int(config[2])
             )
 
-        update_ticket(interaction.channel_id, "status", "closed")
+            if not isinstance(log_channel, discord.TextChannel):
+                await interaction.followup.send(
+                    "❌ Transcript channel not found. "
+                    "The ticket has not been deleted.",
+                    ephemeral=True
+                )
+                return
 
-        await interaction.channel.edit(
-            name=f"closed-{interaction.channel.name}"[:100]
-        )
+            transcript.seek(0)
 
-        embed = discord.Embed(
-            title="🔒 Ticket Closed",
-            description=(
-                f"This ticket was closed by {interaction.user.mention}.\n"
-                "A transcript has been generated if the log channel is available."
-            ),
-            color=discord.Color.red()
-        )
+            filename = (
+                f"{interaction.channel.name}-transcript.html"
+            )
 
-        await interaction.channel.send(
-            embed=embed,
-            view=TicketControlView(self)
-        )
+            # Upload transcript first.
+            await log_channel.send(
+                content=(
+                    f"📁 **Ticket Transcript**\n"
+                    f"Ticket: `{interaction.channel.name}`\n"
+                    f"Closed by: {interaction.user.mention}\n"
+                    f"Ticket creator ID: `{ticket[1]}`"
+                ),
+                file=discord.File(
+                    transcript,
+                    filename=filename
+                )
+            )
 
-        await interaction.followup.send(
-            "Ticket closed and transcript processed.",
-            ephemeral=True
-        )
+            # Update database.
+            update_ticket(
+                interaction.channel_id,
+                "status",
+                "closed"
+            )
 
-    async def reopen_ticket(self, interaction):
-        ticket = get_ticket(interaction.channel_id)
-
-        if not ticket or ticket[3] != "closed":
-            await interaction.response.send_message(
-                "This ticket is not closed.",
+            # Confirm before deleting the channel.
+            await interaction.followup.send(
+                "🔒 Ticket closed successfully!\n"
+                "📁 Transcript saved.\n"
+                "🗑️ The ticket channel will now be deleted.",
                 ephemeral=True
             )
-            return
 
-        config = get_config(interaction.guild_id)
+            # Delete the channel.
+            await interaction.channel.delete(
+                reason=f"Ticket closed by {interaction.user}"
+            )
 
-        if not is_staff(interaction.user, config):
-            await interaction.response.send_message(
-                "Only the support team can reopen tickets.",
+        except discord.Forbidden:
+            await interaction.followup.send(
+                "❌ I don't have permission to access the transcript "
+                "channel or delete this ticket.",
                 ephemeral=True
             )
-            return
 
-        creator = interaction.guild.get_member(int(ticket[1]))
+        except discord.HTTPException:
+            logger.exception("Error while closing ticket.")
 
-        if creator:
-            await interaction.channel.set_permissions(
-                creator,
-                view_channel=True,
-                send_messages=True,
-                read_message_history=True,
-                attach_files=True
+            await interaction.followup.send(
+                "❌ An error occurred while closing the ticket. "
+                "Check the bot logs.",
+                ephemeral=True
             )
 
-        update_ticket(interaction.channel_id, "status", "open")
+        except Exception:
+            logger.exception("Unexpected ticket closing error.")
 
-        old_name = interaction.channel.name
-        if old_name.startswith("closed-"):
-            old_name = old_name[7:]
+            await interaction.followup.send(
+                "❌ An unexpected error occurred. "
+                "The ticket may still exist.",
+                ephemeral=True
+            )
 
-        await interaction.channel.edit(name=old_name)
 
-        await interaction.response.send_message(
-            f"🔓 Ticket reopened by {interaction.user.mention}!"
-        )
-
+# ==========================================
+# LOAD COG
+# ==========================================
 
 async def setup(bot):
     await bot.add_cog(Tickets(bot))
